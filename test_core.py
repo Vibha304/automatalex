@@ -61,6 +61,33 @@ def test_random_dfas():
         assert rep.ok, (dfa.to_dict(), str(res.regex), rep.mismatches[:3])
 
 
+def test_lexer_rules():
+    from lexer import SAMPLE_PROGRAM, build_specs, same_tokens, tokenize
+    specs = build_specs()
+
+    def kinds(src):
+        return [(t.type, t.lexeme) for t in tokenize(src, specs) if not t.skip]
+
+    assert kinds("iffy if") == [("IDENTIFIER", "iffy"), ("KEYWORD", "if")]      # longest, then priority
+    assert kinds("a==b") == [("IDENTIFIER", "a"), ("REL_OP", "=="), ("IDENTIFIER", "b")]
+    assert kinds("x<=12.5") == [("IDENTIFIER", "x"), ("REL_OP", "<="), ("FLOAT", "12.5")]
+    assert kinds("12.") == [("INTEGER", "12"), ("ERROR", ".")]
+    assert kinds('print("hi")') == [("KEYWORD", "print"), ("DELIMITER", "("),
+                                    ("STRING", '"hi"'), ("DELIMITER", ")")]
+    for src in [SAMPLE_PROGRAM, "iffy if a==b x<=12.5 12. @ # c\n\"s\" !"]:
+        assert same_tokens(tokenize(src, specs, "regex"), tokenize(src, specs, "dfa"))
+    # prefix keywords need leftmost-longest matching
+    specs2 = build_specs(["do", "double"])
+    assert [(t.type, t.lexeme) for t in tokenize("double do", specs2) if not t.skip] == \
+           [("KEYWORD", "double"), ("KEYWORD", "do")]
+
+
+def test_token_regexes_match_their_dfas():
+    from lexer import build_specs
+    for spec in build_specs():
+        assert verify(spec.dfa, spec.regex, max_len=7).ok, spec.name
+
+
 if __name__ == "__main__":
     for fn in [v for k, v in dict(globals()).items() if k.startswith("test_")]:
         fn()

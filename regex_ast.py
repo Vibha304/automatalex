@@ -27,7 +27,9 @@ class Regex:
     def to_str(self) -> str:  # textbook notation
         raise NotImplementedError
 
-    def to_python(self) -> str:  # Python `re` syntax
+    def to_python(self, classes: dict[str, str] | None = None) -> str:
+        """Python `re` syntax. `classes` maps a symbol to a character-class
+        pattern, e.g. {"d": "[0-9]"}; other symbols are matched literally."""
         raise NotImplementedError
 
     def __str__(self) -> str:
@@ -47,7 +49,7 @@ class EmptySet(Regex):
     def to_str(self):
         return "∅"
 
-    def to_python(self):
+    def to_python(self, classes=None):
         return "(?!)"  # matches nothing
 
 
@@ -55,7 +57,7 @@ class Epsilon(Regex):
     def to_str(self):
         return "ε"
 
-    def to_python(self):
+    def to_python(self, classes=None):
         return ""
 
 
@@ -66,7 +68,9 @@ class Symbol(Regex):
     def to_str(self):
         return self.ch
 
-    def to_python(self):
+    def to_python(self, classes=None):
+        if classes and self.ch in classes:
+            return classes[self.ch]
         return re.escape(self.ch)
 
 
@@ -79,8 +83,8 @@ class Union(Regex):
     def to_str(self):
         return "+".join(_wrap(p, UNION_PREC) for p in self.parts)
 
-    def to_python(self):
-        return "|".join(_wrap_py(p, UNION_PREC) for p in self.parts)
+    def to_python(self, classes=None):
+        return "|".join(_wrap_py(p, UNION_PREC, classes) for p in self.parts)
 
 
 class Concat(Regex):
@@ -92,8 +96,8 @@ class Concat(Regex):
     def to_str(self):
         return "".join(_wrap(p, CONCAT_PREC) for p in self.parts)
 
-    def to_python(self):
-        return "".join(_wrap_py(p, CONCAT_PREC) for p in self.parts)
+    def to_python(self, classes=None):
+        return "".join(_wrap_py(p, CONCAT_PREC, classes) for p in self.parts)
 
 
 class Star(Regex):
@@ -105,8 +109,8 @@ class Star(Regex):
     def to_str(self):
         return _wrap(self.inner, ATOM_PREC) + "*"
 
-    def to_python(self):
-        return _wrap_py(self.inner, ATOM_PREC) + "*"
+    def to_python(self, classes=None):
+        return _wrap_py(self.inner, ATOM_PREC, classes) + "*"
 
 
 def _wrap(r: Regex, needed: int) -> str:
@@ -114,8 +118,8 @@ def _wrap(r: Regex, needed: int) -> str:
     return f"({s})" if r.prec < needed else s
 
 
-def _wrap_py(r: Regex, needed: int) -> str:
-    s = r.to_python()
+def _wrap_py(r: Regex, needed: int, classes=None) -> str:
+    s = r.to_python(classes)
     return f"(?:{s})" if r.prec < needed else s
 
 
